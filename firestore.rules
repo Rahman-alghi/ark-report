@@ -1,0 +1,128 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function role() {
+      return userData().role;
+    }
+
+    function isSuperAdmin() {
+      return isVerified() && role() == 'superAdmin';
+    }
+
+    function isAdmin() {
+      return isVerified() && role() == 'admin' && userData().status == 'active';
+    }
+
+    function isAdminOf(campusId) {
+      return isAdmin() && userData().campusId == campusId;
+    }
+
+    function isActiveUser() {
+      return isVerified() && userData().status == 'active';
+    }
+
+    // ------------------------------------------------------------------ Users
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+
+      allow create: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.campusId is string
+        && request.resource.data.campusId.size() > 0;
+
+      allow update: if isSignedIn() && (
+        (request.auth.uid == uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.campusId == resource.data.campusId
+          && request.resource.data.email == resource.data.email
+          && (request.resource.data.status == resource.data.status
+            || request.resource.data.status == 'expired'
+            || request.resource.data.status == 'inactive'))
+        || isSuperAdmin()
+      );
+
+      allow delete: if isSuperAdmin();
+    }
+
+    // --------------------------------------------------------------- Campuses
+    match /campuses/{campusId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // -------------------------------------------------------------- Buildings
+    match /buildings/{buildingId} {
+      allow read: if true;
+      allow create, update: if isSuperAdmin()
+        || (isAdmin() && isAdminOf(request.resource.data.campusId));
+      allow delete: if isSuperAdmin()
+        || (isAdmin() && isAdminOf(resource.data.campusId));
+    }
+
+    // ---------------------------------------------------------------- Reports
+    match /reports/{reportId} {
+      allow read: if isSignedIn() && (
+        resource.data.reporterId == request.auth.uid
+        || isSuperAdmin()
+        || (isAdmin() && isAdminOf(resource.data.campusId))
+      );
+
+      allow create: if isActiveUser()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'baru'
+        && request.resource.data.campusId is string
+        && (
+          isSuperAdmin()
+          || request.resource.data.campusId == userData().campusId
+        );
+
+      allow update: if isSignedIn() && (
+        (isSuperAdmin()
+          && request.resource.data.reporterId == resource.data.reporterId)
+        || (isAdmin()
+          && isAdminOf(resource.data.campusId)
+          && request.resource.data.reporterId == resource.data.reporterId
+          && request.resource.data.campusId == resource.data.campusId
+          && request.resource.data.buildingId == resource.data.buildingId)
+      );
+
+      allow delete: if isSuperAdmin();
+
+      // ------------------------------------------------------- Report comments
+      match /comments/{commentId} {
+        function reportDoc() {
+          return get(/databases/$(database)/documents/reports/$(reportId)).data;
+        }
+
+        function canReadReport() {
+          return reportDoc().reporterId == request.auth.uid
+            || isSuperAdmin()
+            || (isAdmin() && isAdminOf(reportDoc().campusId));
+        }
+
+        allow read: if isSignedIn() && canReadReport();
+
+        allow create: if isActiveUser()
+          && request.resource.data.authorId == request.auth.uid
+          && canReadReport();
+
+        allow update, delete: if isSuperAdmin();
+      }
+    }
+  }
+}

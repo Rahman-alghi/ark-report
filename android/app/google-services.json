@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1098276222793",
+    "project_id": "ark-report",
+    "storage_bucket": "ark-report.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1098276222793:android:16bd66166e9a46eec4cc98",
+        "android_client_info": {
+          "package_name": "com.example.ark_report"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDZAJzS1gr4Gz1ETe62sIF_FuFm80TyzPg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
